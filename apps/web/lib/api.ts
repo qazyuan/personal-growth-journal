@@ -131,3 +131,11 @@ export function sendReflectionMessage(entryId: string, body: SendReflectionMessa
 export function updateEntryTags(id: string, tags: string[]): Promise<{ tags: string[] }> {
   return request(`/api/entries/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ tags }) });
 }
+
+export function fetchTagCatalog(): Promise<{ tags: string[] }> {
+  return request("/api/tags");
+}
+
+export function createTag(name: string): Promise<{ name: string }> {
+  return request("/api/tags", { method: "POST", body: JSON.stringify({ name }) });
+}

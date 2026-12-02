@@ -39,6 +39,7 @@ import { enqueueEntry, loadOutbox, removePendingEntry } from "../lib/outbox";
 import { getBrowserSupabase } from "../lib/supabase-browser";
 
 import { parseTagInput } from "../lib/tags";
+import { TagPicker } from "./tag-picker";
 
 type SaveState = "idle" | "saving" | "saved" | "queued" | "error";
 type ReviewRequest = {
@@ -728,10 +729,10 @@ function EntryTags({ entry, onSaved }: { entry: EntryDto; onSaved: (tags: string
       {!editing ? <button type="button" className="text-button" onClick={() => { setDraft((entry.tags ?? []).join("，")); setMessage(""); setEditing(true); }}>{entry.tags?.length ? "编辑标签" : "添加标签"}</button> : null}
     </div>
     {editing ? <div className="tag-editor">
-      <label>标签<input value={draft} disabled={busy} maxLength={400} placeholder="例如：工作，读书" onChange={(event) => setDraft(event.target.value)} /></label>
+      <TagPicker value={draft} disabled={busy} onChange={setDraft} />
       <button type="button" disabled={busy} onClick={() => void save()}>{busy ? "保存中" : "保存标签"}</button>
       <button type="button" disabled={busy} onClick={() => { setEditing(false); setMessage(""); }}>取消</button>
-      <small>用逗号分隔；清空后保存可移除全部标签。</small>
+      <small>取消勾选后保存可移除标签。</small>
     </div> : null}
     {message ? <p role="status">{message}</p> : null}
   </div>;
@@ -1109,7 +1110,7 @@ function Journal({ session, onChangePassword }: { session: Session; onChangePass
           <h2 id="composer-title">有什么想记下来的？</h2>
           <textarea value={content} onChange={(event) => setContent(event.target.value)} onKeyDown={onKeyDown}
             placeholder="不用整理，先写下来……" rows={8} autoFocus />
-          <label className="tag-input">标签（选填）<input value={tagDraft} maxLength={400} onChange={(event) => setTagDraft(event.target.value)} placeholder="例如：工作，读书，生活（用逗号分隔）" /><small>最多 10 个，每个最多 30 字</small></label>
+          <TagPicker value={tagDraft} onChange={setTagDraft} />
           <div className="composer-footer">
             <span className={`save-message ${saveState}`}>{message || "输入内容会先留在当前设备"}</span>
             <div className="save-actions" role="group" aria-label="保存记录">
