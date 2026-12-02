@@ -61,7 +61,7 @@ export function TagPicker({ value, onChange, disabled = false }: {
         <h3>新增标签</h3>
         <label>标签名称<input value={name} maxLength={30} required autoFocus disabled={saving} onChange={(event) => setName(event.target.value)} /></label>
         {dialogError ? <p role="alert">{dialogError}</p> : null}
-        <div className="tag-list">
+        <div className="tag-dialog-actions">
           <button type="button" disabled={saving} onClick={() => dialog.current?.close()}>取消</button>
           <button type="submit" disabled={saving || !name.trim()}>{saving ? "保存中" : "保存"}</button>
         </div>
