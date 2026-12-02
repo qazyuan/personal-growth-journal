@@ -8,11 +8,14 @@ import type {
 } from "@journal/contracts";
 import { requireUser, type AuthContext } from "../../../lib/supabase-server";
 
+import { normalizeTags } from "../../../lib/tags";
+
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SOURCES = new Set<EntrySource>(["iphone", "mac_web", "ipad_web", "import"]);
 const MODES = new Set<EntryMode>(["record_only", "record_and_analyze"]);
 
 type EntryRow = {
+  tags: string[];
   id: string;
   current_revision: number;
   occurred_at: string;
@@ -27,6 +30,7 @@ type EntryRow = {
 
 function toDto(entry: EntryRow, content: string): EntryDto {
   return {
+    tags: entry.tags,
     id: entry.id,
     revision: entry.current_revision,
     occurredAt: entry.occurred_at,
@@ -44,7 +48,7 @@ function toDto(entry: EntryRow, content: string): EntryDto {
 async function loadEntries(auth: AuthContext, limit: number, offset: number): Promise<EntryListResponse | Response> {
   const { data: entries, error, count } = await auth.client
     .from("entries")
-    .select("id,current_revision,occurred_at,local_date,timezone,created_at,updated_at,source,mode,status", { count: "exact" })
+    .select("id,current_revision,occurred_at,local_date,timezone,created_at,updated_at,source,mode,status,tags", { count: "exact" })
     .eq("user_id", auth.userId)
     .eq("status", "active")
     .order("occurred_at", { ascending: false })
@@ -100,7 +104,9 @@ function parseBody(value: unknown): CreateEntryRequest | null {
   if (!body.source || !SOURCES.has(body.source) || !body.mode || !MODES.has(body.mode)) return null;
   if (!content || content.length > 20_000 || !occurredAt || Number.isNaN(occurredAt.getTime())) return null;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(localDate) || !timezone || timezone.length > 100) return null;
-  return { ...body, content, localDate, timezone, occurredAt: occurredAt.toISOString() } as CreateEntryRequest;
+  let tags: string[];
+  try { tags = normalizeTags(body.tags ?? []); } catch { return null; }
+  return { ...body, tags, content, localDate, timezone, occurredAt: occurredAt.toISOString() } as CreateEntryRequest;
 }
 
 export async function POST(request: Request) {
@@ -109,7 +115,8 @@ export async function POST(request: Request) {
   const body = parseBody(await request.json().catch(() => null));
   if (!body) return Response.json({ message: "记录内容或请求参数无效" }, { status: 400 });
 
-  const { error } = await auth.client.rpc("create_entry", {
+  const { error } = await auth.client.rpc("create_tagged_entry", {
+    p_tags: body.tags ?? [],
     p_entry_id: body.id,
     p_operation_id: body.operationId,
     p_occurred_at: body.occurredAt,
@@ -130,7 +137,7 @@ export async function POST(request: Request) {
 
   const { data: entry, error: entryError } = await auth.client
     .from("entries")
-    .select("id,current_revision,occurred_at,local_date,timezone,created_at,updated_at,source,mode,status")
+    .select("id,current_revision,occurred_at,local_date,timezone,created_at,updated_at,source,mode,status,tags")
     .eq("id", body.id)
     .single();
   const { data: revision, error: revisionError } = await auth.client

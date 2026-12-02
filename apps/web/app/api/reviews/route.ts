@@ -12,6 +12,7 @@ const ON_THIS_DAY_SCAN_LIMIT = 5000;
 const ARCHIVE_ENTRY_LIMIT = 500;
 
 type EntryRow = {
+  tags: string[];
   id: string;
   current_revision: number;
   occurred_at: string;
@@ -24,10 +25,11 @@ type EntryRow = {
   status: "active" | "deleted";
 };
 
-const ENTRY_COLUMNS = "id,current_revision,occurred_at,local_date,timezone,created_at,updated_at,source,mode,status";
+const ENTRY_COLUMNS = "id,current_revision,occurred_at,local_date,timezone,created_at,updated_at,source,mode,status,tags";
 
 function toDto(entry: EntryRow, content: string): EntryDto {
   return {
+    tags: entry.tags,
     id: entry.id,
     revision: entry.current_revision,
     occurredAt: entry.occurred_at,
@@ -80,8 +82,8 @@ async function onThisDay(auth: AuthContext, localDate: string): Promise<Response
   });
 }
 
-async function archive(auth: AuthContext, startDate: string, endDate: string): Promise<Response> {
-  const { data, error, count } = await auth.client
+async function archive(auth: AuthContext, startDate: string, endDate: string, tag: string): Promise<Response> {
+  let query = auth.client
     .from("entries")
     .select(ENTRY_COLUMNS, { count: "exact" })
     .eq("user_id", auth.userId)
@@ -91,6 +93,8 @@ async function archive(auth: AuthContext, startDate: string, endDate: string): P
     .order("occurred_at", { ascending: false })
     .order("id", { ascending: false })
     .limit(ARCHIVE_ENTRY_LIMIT);
+  if (tag) query = query.contains("tags", [tag]);
+  const { data, error, count } = await query;
   if (error) return Response.json({ message: "读取历史日记失败" }, { status: 500 });
 
   const rows = (data ?? []) as EntryRow[];
@@ -121,7 +125,9 @@ export async function GET(request: Request) {
       return Response.json({ message: "日期格式无效" }, { status: 400 });
     }
     if (startDate > endDate) return Response.json({ message: "开始日期不能晚于结束日期" }, { status: 400 });
-    return archive(auth, startDate, endDate);
+    const tag = (url.searchParams.get("tag") ?? "").trim();
+    if (tag.length > 30) return Response.json({ message: "标签过长" }, { status: 400 });
+    return archive(auth, startDate, endDate, tag);
   }
   return Response.json({ message: "未知的回看方式" }, { status: 400 });
 }

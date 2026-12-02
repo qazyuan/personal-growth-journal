@@ -5,6 +5,7 @@ export const ENTRY_MODES = ["record_only", "record_and_analyze"] as const;
 export type EntryMode = (typeof ENTRY_MODES)[number];
 
 export interface CreateEntryRequest {
+  tags?: string[];
   id: string;
   operationId: string;
   occurredAt: string;
@@ -16,6 +17,7 @@ export interface CreateEntryRequest {
 }
 
 export interface EntryDto {
+  tags?: string[];
   id: string;
   revision: number;
   occurredAt: string;

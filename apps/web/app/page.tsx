@@ -19,6 +19,7 @@ import type {
 import type { Session } from "@supabase/supabase-js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  updateEntryTags,
   createEntry,
   deleteEntry,
   fetchAnalyses,
@@ -36,6 +37,8 @@ import {
 import { loadDraft, saveDraft } from "../lib/draft";
 import { enqueueEntry, loadOutbox, removePendingEntry } from "../lib/outbox";
 import { getBrowserSupabase } from "../lib/supabase-browser";
+
+import { parseTagInput } from "../lib/tags";
 
 type SaveState = "idle" | "saving" | "saved" | "queued" | "error";
 type ReviewRequest = {
@@ -702,6 +705,38 @@ function PeriodicReviewWorkspace({
   );
 }
 
+
+function EntryTags({ entry, onSaved }: { entry: EntryDto; onSaved: (tags: string[]) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  async function save() {
+    setMessage("");
+    try {
+      const tags = parseTagInput(draft);
+      setBusy(true);
+      await updateEntryTags(entry.id, tags);
+      onSaved(tags);
+      setEditing(false);
+      setMessage("标签已保存");
+    } catch (error) { setMessage(error instanceof Error ? error.message : "保存失败"); }
+    finally { setBusy(false); }
+  }
+  return <div className="entry-tags">
+    <div className="tag-list">{(entry.tags ?? []).map((tag) => <span className="tag-chip" key={tag}>{tag}</span>)}
+      {!editing ? <button type="button" className="text-button" onClick={() => { setDraft((entry.tags ?? []).join("，")); setMessage(""); setEditing(true); }}>{entry.tags?.length ? "编辑标签" : "添加标签"}</button> : null}
+    </div>
+    {editing ? <div className="tag-editor">
+      <label>标签<input value={draft} disabled={busy} maxLength={400} placeholder="例如：工作，读书" onChange={(event) => setDraft(event.target.value)} /></label>
+      <button type="button" disabled={busy} onClick={() => void save()}>{busy ? "保存中" : "保存标签"}</button>
+      <button type="button" disabled={busy} onClick={() => { setEditing(false); setMessage(""); }}>取消</button>
+      <small>用逗号分隔；清空后保存可移除全部标签。</small>
+    </div> : null}
+    {message ? <p role="status">{message}</p> : null}
+  </div>;
+}
+
 function HistoryArchive({
   analyses,
   openConversationEntryId,
@@ -731,17 +766,19 @@ function HistoryArchive({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const [tagFilter, setTagFilter] = useState("");
+  const [tagQuery, setTagQuery] = useState("");
   const invalidRange = rangeStart > rangeEnd;
 
   useEffect(() => {
     if (invalidRange) return;
     let active = true;
-    void fetchArchive(rangeStart, rangeEnd)
+    void fetchArchive(rangeStart, rangeEnd, tagFilter)
       .then((result) => { if (active) setArchive(result); })
       .catch((reason: unknown) => { if (active) setError(reason instanceof Error ? reason.message : "无法读取这段时间的记录"); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [invalidRange, rangeEnd, rangeStart, revision]);
+  }, [invalidRange, rangeEnd, rangeStart, revision, tagFilter]);
 
   const visibleEntries = archive?.entries ?? [];
   const visibleError = invalidRange ? "开始日期不能晚于结束日期" : error;
@@ -759,6 +796,10 @@ function HistoryArchive({
         </div>
       </div>
       <div className="history-filter" aria-label="筛选日记时间">
+        <form className="tag-editor" onSubmit={(event) => { event.preventDefault(); if (tagFilter !== tagQuery.trim()) { setLoading(true); setError(""); setArchive(null); setTagFilter(tagQuery.trim()); } }}>
+          <label>按标签筛选<input maxLength={30} value={tagQuery} onChange={(event) => setTagQuery(event.target.value)} placeholder="输入一个完整标签，留空显示全部" /></label>
+          <button type="submit">筛选</button>
+        </form>
         <div className="date-range-fields">
           <label><span>开始日期</span><input type="date" value={rangeStart} onChange={(event) => {
             setLoading(true);
@@ -777,9 +818,10 @@ function HistoryArchive({
         <button
           className="periodic-generate history-review-action"
           type="button"
-          disabled={invalidRange || loading || !visibleEntries.length}
+          disabled={invalidRange || loading || !visibleEntries.length || Boolean(tagFilter)}
           onClick={() => onReview(rangeStart, rangeEnd)}
         >生成这段时间的回顾</button>
+        {tagFilter ? <p>清空标签筛选后可生成整个时间段的回顾。</p> : null}
       </div>
       <div className="history-results">
           <div className="history-results-heading">
@@ -794,6 +836,7 @@ function HistoryArchive({
               <time dateTime={entry.occurredAt}>{localDateTitle(entry.localDate)} · {timeLabel(entry.occurredAt)}</time>
               <div className="history-entry-body">
                 <p className="history-entry-content">{entry.content}</p>
+                <EntryTags entry={entry} onSaved={(tags) => setArchive((current) => current ? { ...current, entries: current.entries.map((item) => item.id === entry.id ? { ...item, tags } : item).filter((item) => !tagFilter || item.tags?.includes(tagFilter)) } : current)} />
                 {entry.mode === "record_and_analyze" ? <AnalysisCard
                   analysis={analyses[entry.id]}
                   onRetry={() => onRetryAnalysis(entry.id)}
@@ -815,6 +858,7 @@ function HistoryArchive({
 
 function Journal({ session, onChangePassword }: { session: Session; onChangePassword: () => void }) {
   const [content, setContent] = useState(() => typeof window === "undefined" ? "" : loadDraft());
+  const [tagDraft, setTagDraft] = useState(() => typeof window === "undefined" ? "" : window.localStorage.getItem("journal:tag-draft:v1") ?? "");
   const [entryTotal, setEntryTotal] = useState(0);
   const [recentEntries, setRecentEntries] = useState<EntryDto[]>([]);
   const [analyses, setAnalyses] = useState<Record<string, AnalysisStateDto>>({});
@@ -921,6 +965,7 @@ function Journal({ session, onChangePassword }: { session: Session; onChangePass
   }, [flushOutbox, loadOnThisDay, refresh, session.user.id]);
 
   useEffect(() => { saveDraft(content); }, [content]);
+  useEffect(() => { try { window.localStorage.setItem("journal:tag-draft:v1", tagDraft); } catch { /* Saving the record still validates outbox storage. */ } }, [tagDraft]);
 
   useEffect(() => {
     if (!toast) return;
@@ -933,7 +978,10 @@ function Journal({ session, onChangePassword }: { session: Session; onChangePass
   async function submit(mode: EntryMode) {
     const normalized = content.trim();
     if (!normalized || saveState === "saving") return;
+    let tags: string[];
+    try { tags = parseTagInput(tagDraft); } catch (error) { setSaveState("error"); setMessage(error instanceof Error ? error.message : "标签无效"); return; }
     const request: CreateEntryRequest = {
+      tags,
       id: crypto.randomUUID(), operationId: crypto.randomUUID(), occurredAt: new Date().toISOString(),
       localDate: currentLocalDate(),
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
@@ -949,6 +997,7 @@ function Journal({ session, onChangePassword }: { session: Session; onChangePass
 
     setPendingCount(loadOutbox().length);
     setContent("");
+    setTagDraft("");
     saveDraft("");
     setSavingMode(mode);
     setSaveState("saving");
@@ -1033,6 +1082,7 @@ function Journal({ session, onChangePassword }: { session: Session; onChangePass
         onClose={() => {
           setHistoryOpen(false);
           setHistoryInitialDate(undefined);
+          void refresh().catch((error: unknown) => setMessage(error instanceof Error ? error.message : "刷新失败"));
         }}
         onContinue={(entryId) => setOpenConversationEntryId((current) => current === entryId ? null : entryId)}
         onDelete={(entry) => {
@@ -1059,6 +1109,7 @@ function Journal({ session, onChangePassword }: { session: Session; onChangePass
           <h2 id="composer-title">有什么想记下来的？</h2>
           <textarea value={content} onChange={(event) => setContent(event.target.value)} onKeyDown={onKeyDown}
             placeholder="不用整理，先写下来……" rows={8} autoFocus />
+          <label className="tag-input">标签（选填）<input value={tagDraft} maxLength={400} onChange={(event) => setTagDraft(event.target.value)} placeholder="例如：工作，读书，生活（用逗号分隔）" /><small>最多 10 个，每个最多 30 字</small></label>
           <div className="composer-footer">
             <span className={`save-message ${saveState}`}>{message || "输入内容会先留在当前设备"}</span>
             <div className="save-actions" role="group" aria-label="保存记录">
@@ -1089,6 +1140,7 @@ function Journal({ session, onChangePassword }: { session: Session; onChangePass
                 <time dateTime={entry.occurredAt}>{localDateTitle(entry.localDate)} · {timeLabel(entry.occurredAt)}</time>
                 <div className="history-entry-body">
                   <p className="history-entry-content">{entry.content}</p>
+                  <EntryTags entry={entry} onSaved={(tags) => setRecentEntries((current) => current.map((item) => item.id === entry.id ? { ...item, tags } : item))} />
                   {entry.mode === "record_and_analyze" ? <AnalysisCard
                     analysis={analyses[entry.id]}
                     onRetry={() => void runAnalysis(entry.id)}

@@ -74,8 +74,8 @@ export function fetchOnThisDay(localDate: string): Promise<OnThisDayResponse> {
   return request<OnThisDayResponse>(`/api/reviews?kind=on_this_day&date=${encodeURIComponent(localDate)}`);
 }
 
-export function fetchArchive(startDate: string, endDate: string): Promise<ArchiveResponse> {
-  const params = new URLSearchParams({ kind: "archive", start: startDate, end: endDate });
+export function fetchArchive(startDate: string, endDate: string, tag = ""): Promise<ArchiveResponse> {
+  const params = new URLSearchParams({ kind: "archive", start: startDate, end: endDate, tag });
   return request<ArchiveResponse>(`/api/reviews?${params.toString()}`);
 }
 
@@ -126,4 +126,8 @@ export function sendReflectionMessage(entryId: string, body: SendReflectionMessa
     method: "POST",
     body: JSON.stringify(body),
   });
+}
+
+export function updateEntryTags(id: string, tags: string[]): Promise<{ tags: string[] }> {
+  return request(`/api/entries/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ tags }) });
 }
