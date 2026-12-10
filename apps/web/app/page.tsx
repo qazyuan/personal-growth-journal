@@ -40,6 +40,7 @@ import { getBrowserSupabase } from "../lib/supabase-browser";
 
 import { parseTagInput } from "../lib/tags";
 import { TagPicker } from "./tag-picker";
+import { ExpressionPracticePanel } from "./expression-practice";
 
 type SaveState = "idle" | "saving" | "saved" | "queued" | "error";
 type ReviewRequest = {
@@ -838,6 +839,7 @@ function HistoryArchive({
               <div className="history-entry-body">
                 <p className="history-entry-content">{entry.content}</p>
                 <EntryTags entry={entry} onSaved={(tags) => setArchive((current) => current ? { ...current, entries: current.entries.map((item) => item.id === entry.id ? { ...item, tags } : item).filter((item) => !tagFilter || item.tags?.includes(tagFilter)) } : current)} />
+                <ExpressionPracticePanel entry={entry} />
                 {entry.mode === "record_and_analyze" ? <AnalysisCard
                   analysis={analyses[entry.id]}
                   onRetry={() => onRetryAnalysis(entry.id)}
@@ -1142,6 +1144,7 @@ function Journal({ session, onChangePassword }: { session: Session; onChangePass
                 <div className="history-entry-body">
                   <p className="history-entry-content">{entry.content}</p>
                   <EntryTags entry={entry} onSaved={(tags) => setRecentEntries((current) => current.map((item) => item.id === entry.id ? { ...item, tags } : item))} />
+                  <ExpressionPracticePanel entry={entry} />
                   {entry.mode === "record_and_analyze" ? <AnalysisCard
                     analysis={analyses[entry.id]}
                     onRetry={() => void runAnalysis(entry.id)}

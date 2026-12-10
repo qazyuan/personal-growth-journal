@@ -79,6 +79,14 @@ button, textarea, input { font: inherit; }
 .tag-create-dialog::backdrop { background: rgba(30, 35, 28, .35); }
 .tag-create-dialog form { display: grid; gap: 20px; }
 .tag-create-dialog h3, .tag-create-dialog form > p { margin: 0; }
+.expression-panel { display: grid; gap: 12px; margin: 8px 0 12px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; overflow-wrap: anywhere; }
+.expression-panel h3, .expression-panel p { margin: 0; }
+.expression-panel label { display: grid; gap: 6px; }
+.expression-panel textarea { width: 100%; resize: vertical; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--white); font-size: 16px; }
+.expression-panel .text-button, .expression-practice > button { min-height: 44px; }
+.expression-panel .text-button:disabled { opacity: .5; cursor: default; }
+.expression-panel summary { cursor: pointer; }
+.expression-feedback { display: grid; gap: 6px; }
 .tag-create-dialog .tag-dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 12px; }
 .tag-create-dialog .tag-dialog-actions button { min-width: 72px; }
 .tag-picker :focus-visible { outline: 2px solid var(--leaf); outline-offset: 3px; }

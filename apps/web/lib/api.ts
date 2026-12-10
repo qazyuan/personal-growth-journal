@@ -34,7 +34,7 @@ async function send(path: string, init: RequestInit | undefined, token: string):
   return response;
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const supabase = getBrowserSupabase();
   const session = await getValidBrowserSession();
   if (!supabase || !session?.access_token) throw new Error("请先登录");
