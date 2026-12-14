@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createTag, fetchTagCatalog } from "../lib/api";
 import { parseTagInput } from "../lib/tags";
 
@@ -11,20 +11,25 @@ export function TagPicker({ value, onChange, disabled = false }: {
 }) {
   const [options, setOptions] = useState<string[]>([]);
   const [name, setName] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [dialogError, setDialogError] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
+  const dialogTitle = useId();
   let selected: string[] = [];
   try { selected = parseTagInput(value); } catch { /* Preserve draft for correction. */ }
   const all = [...new Set([...DEFAULT_TAGS, ...options, ...selected])];
-  async function load() {
-    setLoading(true); setError("");
-    try { setOptions((await fetchTagCatalog()).tags); }
-    catch (error) { setError(error instanceof Error ? error.message : "读取失败"); }
-    finally { setLoading(false); }
-  }
+  useEffect(() => {
+    let active = true;
+    void fetchTagCatalog().then(
+      ({ tags }) => {
+        if (active) setOptions((current) => [...new Set([...tags, ...current])]);
+      },
+      () => { if (active) setError("暂时无法读取自定义标签"); },
+    );
+    return () => { active = false; };
+  }, [attempt]);
   function toggle(tag: string) {
     if (selected.includes(tag)) onChange(selected.filter((item) => item !== tag).join("，"));
     else if (selected.length < 10) onChange([...selected, tag].join("，"));
@@ -40,25 +45,27 @@ export function TagPicker({ value, onChange, disabled = false }: {
     finally { setSaving(false); }
   }
   return <div className="tag-picker">
-    <details onToggle={(event) => { if (event.currentTarget.open) void load(); }}>
-      <summary>标签{selected.length ? ` · 已选 ${selected.length} 个` : "（选填）"}</summary>
-      <div className="tag-picker-menu">
-        {loading ? <p role="status">正在读取标签……</p> : null}
-        {error ? <p role="alert">{error}<button type="button" onClick={() => void load()}>重试</button></p> : null}
-        <div className="tag-picker-options">
-          {all.map((tag) => <label key={tag}>
-            <input type="checkbox" checked={selected.includes(tag)} disabled={disabled || (!selected.includes(tag) && selected.length >= 10)} onChange={() => toggle(tag)} />{tag}
-          </label>)}
-        </div>
-        <button type="button" disabled={disabled || selected.length >= 10} onClick={() => {
+    <div className="tag-picker-options" role="group" aria-label="标签（选填）">
+      {all.map((tag) => {
+        const pressed = selected.includes(tag);
+        return <button type="button" key={tag} aria-pressed={pressed}
+          disabled={disabled || (!pressed && selected.length >= 10)}
+          onClick={() => toggle(tag)}>{tag}</button>;
+      })}
+      <button className="tag-picker-add" type="button" aria-label="新增标签" aria-haspopup="dialog"
+        disabled={disabled || selected.length >= 10} onClick={() => {
           setName(""); setDialogError(""); dialog.current?.showModal();
-        }}>新增</button>
-      </div>
-    </details>
-    <div className="tag-list">{selected.map((tag) => <button className="tag-chip" type="button" key={tag} disabled={disabled} aria-label={`移除标签：${tag}`} onClick={() => toggle(tag)}>{tag} ×</button>)}</div>
-    <dialog className="tag-create-dialog" ref={dialog} onCancel={(event) => { if (saving) event.preventDefault(); }}>
+        }}>＋ 新增</button>
+    </div>
+    {selected.length >= 10 ? <small role="status">最多选择 10 个标签</small> : null}
+    {error ? <div className="tag-picker-error"><span role="status">{error}</span>
+      <button className="text-button" type="button" onClick={() => {
+        setError(""); setAttempt((current) => current + 1);
+      }}>重试</button>
+    </div> : null}
+    <dialog className="tag-create-dialog" ref={dialog} aria-labelledby={dialogTitle} onCancel={(event) => { if (saving) event.preventDefault(); }}>
       <form onSubmit={(event) => { event.preventDefault(); void add(); }}>
-        <h3>新增标签</h3>
+        <h3 id={dialogTitle}>新增标签</h3>
         <label>标签名称<input value={name} maxLength={30} required autoFocus disabled={saving} onChange={(event) => setName(event.target.value)} /></label>
         {dialogError ? <p role="alert">{dialogError}</p> : null}
         <div className="tag-dialog-actions">

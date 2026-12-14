@@ -733,7 +733,6 @@ function EntryTags({ entry, onSaved }: { entry: EntryDto; onSaved: (tags: string
       <TagPicker value={draft} disabled={busy} onChange={setDraft} />
       <button type="button" disabled={busy} onClick={() => void save()}>{busy ? "保存中" : "保存标签"}</button>
       <button type="button" disabled={busy} onClick={() => { setEditing(false); setMessage(""); }}>取消</button>
-      <small>取消勾选后保存可移除标签。</small>
     </div> : null}
     {message ? <p role="status">{message}</p> : null}
   </div>;
