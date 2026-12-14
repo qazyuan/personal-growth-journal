@@ -884,7 +884,13 @@ function Journal({ session, onChangePassword }: { session: Session; onChangePass
   const [deleteError, setDeleteError] = useState("");
   const [toast, setToast] = useState<{ id: string; message: string } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
-  const [composerExpanded, setComposerExpanded] = useState(false);
+  const [composerExpanded, setComposerExpanded] = useState(true);
+  const isHome = !reviewRequest && !historyOpen;
+  const focusComposer = useCallback((editor: HTMLTextAreaElement | null) => {
+    if (editor && window.matchMedia("(min-width: 821px) and (hover: hover) and (pointer: fine)").matches) {
+      editor.focus({ preventScroll: true });
+    }
+  }, []);
 
   const runAnalysis = useCallback(async (entryId: string) => {
     setAnalyses((current) => ({ ...current, [entryId]: { entryId, status: "running" } }));
@@ -1056,10 +1062,14 @@ function Journal({ session, onChangePassword }: { session: Session; onChangePass
   }
 
   return (
-    <main className="shell">
+    <main className={isHome ? "shell shell-home" : "shell"}>
       <header className="topbar">
         <div><p className="eyebrow">PERSONAL GROWTH JOURNAL</p><h1>来时路</h1></div>
         <div className="account-actions">
+          {isHome ? <button type="button" className="composer-expand" aria-expanded={!composerExpanded}
+            aria-controls="home-review" onClick={() => setComposerExpanded((current) => !current)}>
+            {composerExpanded ? "回看" : "专注写作"}
+          </button> : null}
           <div className={`sync-mark ${serviceOnline === false ? "offline" : ""}`}>
             <span />{pendingCount ? `${pendingCount} 条待同步` : serviceOnline === false ? "同步待恢复" : "Supabase 已连接"}
           </div>
@@ -1102,17 +1112,11 @@ function Journal({ session, onChangePassword }: { session: Session; onChangePass
         onRetryAnalysis={(entryId) => void runAnalysis(entryId)}
       /> : <div className={composerExpanded ? "workspace workspace-focused" : "workspace"}>
         <section className="composer" aria-labelledby="composer-title">
-          <div className="composer-toolbar">
-            <p className="section-label">此刻</p>
-            <button type="button" className="composer-expand" aria-pressed={composerExpanded}
-              onClick={() => setComposerExpanded((current) => !current)}>
-              {composerExpanded ? "缩小" : "放大"}
-            </button>
-          </div>
           <h2 id="composer-title">有什么想记下来的？</h2>
-          <textarea value={content} onChange={(event) => setContent(event.target.value)} onKeyDown={onKeyDown}
-            placeholder="不用整理，先写下来……" rows={8} autoFocus />
-          <TagPicker value={tagDraft} onChange={setTagDraft} />
+          <textarea ref={focusComposer} aria-labelledby="composer-title" value={content}
+            onChange={(event) => setContent(event.target.value)} onKeyDown={onKeyDown}
+            placeholder="不用整理，先写下来……" rows={3} />
+          <div className="composer-tags"><TagPicker value={tagDraft} onChange={setTagDraft} /></div>
           <div className="composer-footer">
             <span className={`save-message ${saveState}`}>{message || "输入内容会先留在当前设备"}</span>
             <div className="save-actions" role="group" aria-label="保存记录">
@@ -1127,7 +1131,7 @@ function Journal({ session, onChangePassword }: { session: Session; onChangePass
           <p className="shortcut">⌘ Enter 只保存 · AI 分析与原始记录分开保存</p>
         </section>
 
-        <section className="timeline home-review" aria-label="日记回顾">
+        <section id="home-review" className="timeline home-review" aria-label="日记回顾" tabIndex={0}>
           <section aria-labelledby="recent-entries-title">
             <div className="timeline-heading">
               <h2 id="recent-entries-title">最近的记录</h2>
